@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>我的記帳本</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="記帳本">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#0b5d63">
+<style>
+/* VOICE: calm, exact, a personal ledger kept like a central bank bulletin
+   IDEA: a bankbook: one entry line at the top, running balance below
+   PICTURE: the quick-add form itself, then the month's meters
+   COLOUR and TYPE: white, ink #14161a, deep teal #0b5d63; system fonts so it works offline
+   LAYOUT: one calm column on phones; form left, month summary right above 900px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e7eceb);--mut:light-dark(#5b6168,#9aa6a8);--rule:light-dark(#e3e5e8,#24312f);--soft:light-dark(#f3f6f6,#132022);--teal:light-dark(#0b5d63,#4fb3b9);--tealink:light-dark(#ffffff,#071315);--warn:light-dark(#b3261e,#ff8a80)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+.band{padding:max(16px,env(safe-area-inset-top)) max(5vw,16px,env(safe-area-inset-right)) max(32px,env(safe-area-inset-bottom)) max(5vw,16px,env(safe-area-inset-left));max-width:1240px;margin:0 auto}
+h1{font:600 clamp(28px,6vw,40px)/1.1 "Iowan Old Style","Songti TC",Georgia,serif;margin:0}
+h2{font-size:17px;font-weight:700;margin:0 0 12px}
+.num{font-family:"Iowan Old Style",Georgia,serif;font-variant-numeric:lining-nums tabular-nums;white-space:nowrap}
+.top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;justify-content:space-between;border-bottom:2px solid var(--ink);padding:8px 0 14px;margin-bottom:12px}
+.mon{display:flex;align-items:center;gap:6px}.mon b{font-size:17px;min-width:6.5em;text-align:center}
+button{font:inherit;color:inherit;cursor:pointer}
+.ib{min-width:44px;min-height:44px;border:1px solid var(--rule);background:var(--bg);border-radius:10px;font-size:20px}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.grid{display:grid;gap:28px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.grid{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}}
+form{background:var(--soft);border-radius:16px;padding:16px;display:grid;gap:14px;align-self:start}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--bg);border:1px solid var(--rule);border-radius:12px;padding:4px}
+.seg button{min-height:44px;border:0;border-radius:9px;background:none;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--teal);color:var(--tealink)}
+.amt{display:flex;align-items:baseline;gap:8px;border-bottom:2px solid var(--ink);padding:4px 2px}
+.amt span{font-size:18px;color:var(--mut)}
+.amt input{border:0;background:none;color:var(--ink);font:400 clamp(36px,9vw,52px)/1.1 "Iowan Old Style",Georgia,serif;width:100%;outline:none;padding:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{min-height:40px;padding:6px 12px;border:1px solid var(--rule);background:var(--bg);border-radius:999px;font-size:15px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.row{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr);gap:10px}
+label{font-size:13px;color:var(--mut);display:grid;gap:4px}
+input[type=date],input[type=text],input[type=number]{font:16px inherit;font-family:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:10px;min-height:44px;padding:8px 10px;width:100%;-webkit-appearance:none}
+.go{min-height:52px;border:0;border-radius:12px;background:var(--teal);color:var(--tealink);font-weight:700;font-size:17px}
+.go:disabled{opacity:.5;cursor:default}
+.acts{display:flex;gap:10px}.acts .go{flex:1}
+.ghost{min-height:48px;padding:0 16px;border:1px solid var(--rule);border-radius:12px;background:var(--bg)}
+.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;border-bottom:1px solid var(--rule);padding-bottom:16px;margin-bottom:18px}
+.sum div{display:grid}.sum small{color:var(--mut);font-size:13px}
+.sum .num{font-size:clamp(18px,4.6vw,30px);line-height:1.2}
+.meter{margin-bottom:16px}
+.meter .lab{display:flex;justify-content:space-between;gap:10px;font-size:15px;margin-bottom:6px;flex-wrap:wrap}
+.meter .lab span:last-child{color:var(--mut)}
+.bar{height:12px;background:var(--soft);border-radius:6px;overflow:hidden;position:relative}
+.bar i{display:block;height:100%;background:var(--teal);border-radius:6px;transition:width .4s}
+.bar i.over{background:var(--warn)}
+.bar b{position:absolute;top:0;bottom:0;width:2px;background:var(--ink)}
+.note{font-size:13px;color:var(--mut);margin:4px 0 0}
+.over-t{color:var(--warn)!important;font-weight:600}
+.cats{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.cats li{display:grid;grid-template-columns:5.5em minmax(0,1fr) 6.5em;gap:10px;align-items:center;font-size:15px}
+.cats .bar{height:8px}.cats .num{text-align:right;font-size:15px}
+.list{margin-top:28px}
+.day{margin-top:16px}
+.day h3{font-size:13px;color:var(--mut);font-weight:500;margin:0 0 4px;display:flex;justify-content:space-between;border-bottom:1px solid var(--rule);padding-bottom:4px}
+.it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:10px 4px;border:0;border-bottom:1px solid var(--rule);width:100%;text-align:left;background:none;min-height:44px}
+.it:active{background:var(--soft)}
+.it .c{font-weight:600}.it .n{color:var(--mut);font-size:14px;grid-column:1}
+.it .num{grid-row:1/3;grid-column:2;align-self:center;font-size:18px}
+.it.in .num{color:var(--teal)}
+.empty{color:var(--mut);padding:24px 0;text-align:center}
+.status{font-size:14px;margin:0 0 12px;padding:10px 12px;border-radius:10px;background:var(--soft)}
+.status:empty{display:none}.status button{margin-left:8px;min-height:36px;border:0;background:none;color:var(--teal);font-weight:700;text-decoration:underline}
+.toast{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;display:none;gap:14px;align-items:center;z-index:5;max-width:92vw}
+.toast.on{display:flex}.toast button{background:none;border:0;color:var(--bg);text-decoration:underline;min-height:36px;font-weight:600}
+details{margin-top:24px;border-top:1px solid var(--rule);padding-top:12px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+.set{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top:8px}
+.tools{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.hint{font-size:14px;color:var(--mut);line-height:1.6}
+@media(max-width:600px){.cats li{grid-template-columns:4.8em minmax(0,1fr) 5.8em}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<main class="band">
+  <div class="top">
+    <h1>我的記帳本</h1>
+    <div class="mon">
+      <button class="ib" id="prev" aria-label="上個月">‹</button>
+      <b id="mlab"></b>
+      <button class="ib" id="next" aria-label="下個月">›</button>
+    </div>
+  </div>
+  <p class="status" id="st"></p>
+  <p class="note" id="sync" style="margin:-4px 0 12px"></p>
+  <div class="grid">
+    <form id="f" autocomplete="off">
+      <div class="seg" role="group" aria-label="收支">
+        <button type="button" id="tOut" aria-pressed="true">支出</button>
+        <button type="button" id="tIn" aria-pressed="false">收入</button>
+      </div>
+      <div class="amt"><span>NT$</span><input id="amt" inputmode="numeric" pattern="[0-9]*" placeholder="0" aria-label="金額"></div>
+      <div class="chips" id="chips" role="group" aria-label="分類"></div>
+      <div class="row">
+        <label>日期<input type="date" id="dt"></label>
+        <label>備註<input type="text" id="nt" maxlength="80" placeholder="例如：午餐便當"></label>
+      </div>
+      <div class="acts">
+        <button class="go" id="save" type="submit" disabled>記一筆</button>
+        <button class="ghost" id="cancel" type="button" hidden>取消</button>
+        <button class="ghost" id="del" type="button" hidden>刪除</button>
+      </div>
+    </form>
+    <section aria-label="本月概況">
+      <div class="sum">
+        <div><small>收入</small><span class="num" id="sIn">0</span></div>
+        <div><small>支出</small><span class="num" id="sOut">0</span></div>
+        <div><small>結餘</small><span class="num" id="sNet">0</span></div>
+      </div>
+      <div class="meter" id="mTot"></div>
+      <div class="meter" id="mEat"></div>
+      <h2>支出分類</h2>
+      <ul class="cats" id="cats"></ul>
+      <div class="list"><h2>本月明細</h2><div id="list"></div></div>
+      <details id="bk">
+        <summary>雲端同步、匯出與預算</summary>
+        <h2 style="margin-top:8px">Google 試算表同步</h2>
+        <p class="hint">設定好之後，每記一筆都會自動寫進你的 Google 試算表。沒設定的話，資料只存在這支手機裡。</p>
+        <div class="set">
+          <label>Apps Script 網址<input type="text" id="sUrl" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" autocapitalize="off" spellcheck="false"></label>
+          <label>同步密碼<input type="text" id="sKey" placeholder="跟程式碼裡的 SECRET 一樣" autocapitalize="off" spellcheck="false"></label>
+        </div>
+        <div class="tools">
+          <button class="go" type="button" id="sSave" style="padding:0 18px">儲存並測試</button>
+          <button class="ghost" type="button" id="sPush">上傳手機上全部資料</button>
+          <button class="ghost" type="button" id="sPull">從試算表還原</button>
+        </div>
+        <p class="note" id="snote"></p>
+        <h2 style="margin-top:20px">匯出 CSV</h2>
+        <p class="hint">也可以手動匯出 CSV 傳給 Claude，或用「匯入 CSV」還原。</p>
+        <div class="tools">
+          <button class="go" type="button" id="exp" style="padding:0 18px">匯出全部 CSV</button>
+          <button class="ghost" type="button" id="copy">複製本月 CSV</button>
+          <label class="ghost" style="display:flex;align-items:center;color:var(--ink);font-size:16px;cursor:pointer">匯入 CSV<input type="file" id="imp" accept=".csv,text/csv" hidden></label>
+        </div>
+        <p class="note" id="tnote"></p>
+        <div class="set">
+          <label>每月總支出上限<input type="number" id="bTot" inputmode="numeric" min="0" step="500"></label>
+          <label>每月外食上限<input type="number" id="bEat" inputmode="numeric" min="0" step="500"></label>
+        </div>
+        <div class="tools"><button class="ghost" type="button" id="saveB">儲存預算</button></div>
+      </details>
+    </section>
+  </div>
+</main>
+<div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="undo" type="button">復原</button></div>
+<script>
+{
+const OUT=["外食","伙食","房租","水電瓦斯","電話網路","交通","日用品","娛樂訂閱","孝親費","保險","醫療","醫美","健身","頭髮","衣物","家電3C","旅行","紅包禮金","其他"];
+const IN=["薪水","獎金","副業","股息利息","其他收入"];
+const K={tx:"ledger.tx",b:"ledger.budget",ex:"ledger.lastExport",sy:"ledger.sync",q:"ledger.queue"};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=n=>"NT$"+Math.round(n).toLocaleString("en-US");
+const pad=n=>String(n).padStart(2,"0");
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch{return d}};
+let all=load(K.tx,[]),budget=Object.assign({total:45000,eat:6000},load(K.b,{})),month=today().slice(0,7),type="out",cat="外食",editing=null,lastDel=null,tmr=null,canStore=true;
+if(!Array.isArray(all))all=[];
+let sync=load(K.sy,{}),queue=load(K.q,[]),busy=false,syncErr="";if(!Array.isArray(queue))queue=[];
+function saveQ(){try{localStorage.setItem(K.q,JSON.stringify(queue))}catch{}}
+function enq(op,noFlush){const id=op.op==="delete"?op.id:op.row.id;queue=queue.filter(o=>(o.op==="delete"?o.id:o.row.id)!==id);queue.push(op);saveQ();if(!noFlush)flush()}
+const up=(r,nf)=>enq({op:"upsert",row:{id:r.id,date:r.date,type:r.type,amount:r.amount,cat:r.cat,note:r.note||"",createdAt:r.createdAt||"",updatedAt:r.updatedAt||""}},nf);
+function syncLine(){const el=$("sync");if(!sync.url){el.textContent="";return}
+  el.className="note"+(syncErr?" over-t":"");
+  el.textContent=syncErr==="bad_secret"?"同步密碼不對，請到下方「雲端同步」檢查。":queue.length?queue.length+" 筆等待同步"+(navigator.onLine?(syncErr?"（連不上試算表，稍後會再試）":"…"):"（目前沒有網路）"):"✓ 已同步到 Google 試算表"}
+async function flush(){syncLine();if(busy||!sync.url||!queue.length||!navigator.onLine)return;busy=true;const batch=queue.slice(0,200);let ok=false;
+  try{const r=await fetch(sync.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({secret:sync.secret||"",ops:batch})});const j=await r.json();
+    if(j&&j.ok){ok=true;syncErr="";queue=queue.filter(o=>!batch.includes(o));saveQ()}else syncErr=(j&&j.error)||"err"}catch{syncErr="net"}
+  busy=false;syncLine();banner();if(ok&&queue.length)flush()}
+function persist(){try{localStorage.setItem(K.tx,JSON.stringify(all));return true}catch{canStore=false;banner();return false}}
+
+function chips(){const list=type==="out"?OUT:IN;if(!list.includes(cat))cat=list[0];
+  $("chips").innerHTML=list.map(c=>`<button type="button" data-c="${esc(c)}" aria-pressed="${c===cat}">${esc(c)}</button>`).join("")}
+function setType(t){type=t;$("tOut").setAttribute("aria-pressed",t==="out");$("tIn").setAttribute("aria-pressed",t==="in");chips();valid()}
+function valid(){$("save").disabled=!(Number($("amt").value)>0)||!$("dt").value}
+function mlabel(){const[y,m]=month.split("-");$("mlab").textContent=y+" 年 "+Number(m)+" 月"}
+function shift(k){let[y,m]=month.split("-").map(Number);m+=k;if(m<1){m=12;y--}if(m>12){m=1;y++}month=y+"-"+pad(m);mlabel();render()}
+
+function banner(){const st=$("st");
+  if(!canStore){st.textContent="這個瀏覽器不能存資料（可能是私密瀏覽模式），記的帳不會留下。";return}
+  const last=load(K.ex,null);const days=last?Math.floor((Date.now()-new Date(last).getTime())/864e5):null;
+  if(sync.url&&!queue.length&&!syncErr){st.textContent="";return}
+  if(all.length>=5&&(days===null||days>=7)){st.innerHTML=(days===null?"還沒備份過。":"已經 "+days+" 天沒備份。")+"資料只在這支手機裡，建議匯出一次。<button type='button' id='goBk'>去匯出</button>";
+    $("goBk").onclick=()=>{$("bk").open=true;$("bk").scrollIntoView({block:"start"})}}
+  else st.textContent=""}
+
+function meter(el,label,spent,cap,hint){
+  const pct=cap>0?spent/cap*100:0,over=spent>cap&&cap>0,left=cap-spent;
+  el.innerHTML=`<div class="lab"><span>${label}</span><span class="${over?"over-t":""}">${fmt(spent)} / ${fmt(cap)}</span></div>
+  <div class="bar"><i class="${over?"over":""}" style="width:${Math.min(pct,100)}%"></i>${hint!=null?`<b style="left:${Math.min(hint,100)}%"></b>`:""}</div>
+  <p class="note ${over?"over-t":""}">${cap>0?(over?"已超出 "+fmt(-left):"還剩 "+fmt(left)+(hint!=null?"（黑線是今天在本月的位置）":"")):"尚未設定上限"}</p>`}
+
+function render(){
+  const rows=all.filter(r=>r.date&&r.date.slice(0,7)===month);
+  let tin=0,tout=0;const by={};
+  for(const r of rows){if(r.type==="in")tin+=r.amount;else{tout+=r.amount;by[r.cat]=(by[r.cat]||0)+r.amount}}
+  $("sIn").textContent=fmt(tin);$("sOut").textContent=fmt(tout);
+  const net=tin-tout;$("sNet").textContent=(net<0?"−":"")+fmt(Math.abs(net));$("sNet").style.color=net<0?"var(--warn)":"";
+  const t=today();let hint=null;
+  if(t.slice(0,7)===month){const[y,m,d]=t.split("-").map(Number);hint=d/new Date(y,m,0).getDate()*100}
+  meter($("mTot"),"總支出",tout,budget.total,hint);
+  meter($("mEat"),"外食",by["外食"]||0,budget.eat,hint);
+  const cs=Object.entries(by).sort((a,b)=>b[1]-a[1]),max=cs.length?cs[0][1]:1;
+  $("cats").innerHTML=cs.length?cs.map(([c,v])=>`<li><span>${esc(c)}</span><div class="bar"><i style="width:${v/max*100}%"></i></div><span class="num">${fmt(v)}</span></li>`).join(""):`<li class="empty" style="display:block">這個月還沒有支出</li>`;
+  const days={};for(const r of rows)(days[r.date]=days[r.date]||[]).push(r);
+  const ds=Object.keys(days).sort().reverse();
+  $("list").innerHTML=ds.length?ds.map(d=>{const items=days[d].sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));const o=items.filter(r=>r.type!=="in").reduce((s,r)=>s+r.amount,0);
+    const[,m,dd]=d.split("-");const wd="日一二三四五六"[new Date(d+"T12:00").getDay()];
+    return `<div class="day"><h3><span>${Number(m)}/${Number(dd)}（${wd}）</span><span>支出 ${fmt(o)}</span></h3>${items.map(r=>`<button type="button" class="it ${r.type==="in"?"in":""}" data-id="${esc(r.id)}"><span class="c">${esc(r.cat)}</span><span class="num">${r.type==="in"?"+":"−"}${fmt(r.amount)}</span><span class="n">${esc(r.note||"")}</span></button>`).join("")}</div>`}).join(""):`<p class="empty">這個月還沒有紀錄，從上面記第一筆吧。</p>`;
+  banner()}
+
+function resetForm(){editing=null;$("amt").value="";$("nt").value="";$("save").textContent="記一筆";$("cancel").hidden=true;$("del").hidden=true;if(!$("dt").value)$("dt").value=today();valid()}
+function startEdit(id){const r=all.find(x=>x.id===id);if(!r)return;editing=r;setType(r.type);cat=r.cat;chips();
+  $("amt").value=r.amount;$("dt").value=r.date;$("nt").value=r.note||"";$("save").textContent="更新";$("cancel").hidden=false;$("del").hidden=false;valid();
+  $("f").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"start"})}
+function toast(msg,canUndo){$("tmsg").textContent=msg;$("undo").hidden=!canUndo;$("toast").classList.add("on");clearTimeout(tmr);tmr=setTimeout(()=>$("toast").classList.remove("on"),5000)}
+
+$("f").addEventListener("submit",e=>{e.preventDefault();
+  const amount=Math.round(Number($("amt").value)),date=$("dt").value;if(!(amount>0)||!date)return;
+  const now=new Date().toISOString(),note=$("nt").value.trim().slice(0,80);
+  let rec;if(editing){rec=editing;Object.assign(rec,{type,amount,cat,note,date,updatedAt:now})}
+  else{rec={id:uid(),type,amount,cat,note,date,createdAt:now,updatedAt:now};all.push(rec)}
+  if(!persist())return;up(rec);
+  toast(editing?"已更新":(type==="in"?"已記收入 ":"已記支出 ")+fmt(amount),false);
+  resetForm();$("dt").value=date;if(date.slice(0,7)!==month){month=date.slice(0,7);mlabel()}render()});
+$("del").addEventListener("click",()=>{if(!editing)return;const r=editing;all=all.filter(x=>x!==r);persist();enq({op:"delete",id:r.id});lastDel=r;resetForm();render();toast("已刪除 "+r.cat+" "+fmt(r.amount),true)});
+$("undo").addEventListener("click",()=>{if(!lastDel)return;all.push(lastDel);persist();up(lastDel);lastDel=null;render();$("toast").classList.remove("on")});
+$("cancel").addEventListener("click",resetForm);
+$("tOut").addEventListener("click",()=>setType("out"));$("tIn").addEventListener("click",()=>setType("in"));
+$("chips").addEventListener("click",e=>{const b=e.target.closest("button[data-c]");if(b){cat=b.dataset.c;chips()}});
+$("list").addEventListener("click",e=>{const b=e.target.closest(".it");if(b)startEdit(b.dataset.id)});
+$("amt").addEventListener("input",()=>{$("amt").value=$("amt").value.replace(/[^0-9]/g,"");valid()});
+$("dt").addEventListener("input",valid);
+$("prev").addEventListener("click",()=>shift(-1));$("next").addEventListener("click",()=>shift(1));
+$("saveB").addEventListener("click",()=>{budget={total:Math.max(0,Math.round(Number($("bTot").value)||0)),eat:Math.max(0,Math.round(Number($("bEat").value)||0))};
+  try{localStorage.setItem(K.b,JSON.stringify(budget));$("tnote").textContent="預算已儲存。"}catch{$("tnote").textContent="儲存失敗。"}render()});
+
+const q=s=>/[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
+function toCSV(rows){return "日期,收入或支出,金額,類別,備註\n"+rows.slice().sort((a,b)=>a.date.localeCompare(b.date)||String(a.createdAt).localeCompare(String(b.createdAt))).map(r=>[r.date,r.type==="in"?"收入":"支出",r.amount,q(r.cat),q(r.note||"")].join(",")).join("\n")}
+$("exp").addEventListener("click",async()=>{if(!all.length){$("tnote").textContent="還沒有資料可以匯出。";return}
+  const name="記帳-"+today()+".csv",blob=new Blob(["﻿"+toCSV(all)],{type:"text/csv"}),file=new File([blob],name,{type:"text/csv"});
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name})}
+    else{const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+    localStorage.setItem(K.ex,new Date().toISOString());$("tnote").textContent="已匯出 "+all.length+" 筆。可以存到「檔案」，或直接傳給 Claude。";banner()}
+  catch(err){if(err&&err.name==="AbortError")$("tnote").textContent="已取消匯出。";else $("tnote").textContent="匯出失敗，可以改用「複製本月 CSV」。"}});
+$("copy").addEventListener("click",async()=>{const rows=all.filter(r=>r.date.slice(0,7)===month);
+  try{await navigator.clipboard.writeText(toCSV(rows));$("tnote").textContent="已複製本月 "+rows.length+" 筆，可以直接貼給 Claude。"}catch{$("tnote").textContent="無法複製。"}});
+function parseCSV(t){const out=[];let row=[],f="",i=0,inq=false;t=t.replace(/^﻿/,"");
+  for(;i<t.length;i++){const c=t[i];if(inq){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else inq=false}else f+=c}
+    else if(c==='"')inq=true;else if(c===","){row.push(f);f=""}else if(c==="\n"||c==="\r"){if(c==="\r"&&t[i+1]==="\n")i++;row.push(f);out.push(row);row=[];f=""}else f+=c}
+  if(f||row.length){row.push(f);out.push(row)}return out}
+$("imp").addEventListener("change",async e=>{const fl=e.target.files[0];e.target.value="";if(!fl)return;
+  try{const rows=parseCSV(await fl.text()).filter(r=>r.length>=4&&/^\d{4}-\d{2}-\d{2}$/.test(r[0].trim()));
+    const key=r=>[r.date,r.type,r.amount,r.cat,r.note||""].join("|"),have=new Set(all.map(key));let n=0;const now=new Date().toISOString();
+    for(const r of rows){const x={id:uid(),date:r[0].trim(),type:r[1].trim()==="收入"?"in":"out",amount:Math.round(Number(r[2]))||0,cat:(r[3]||"其他").trim(),note:(r[4]||"").trim(),createdAt:now,updatedAt:now};
+      if(x.amount>0&&!have.has(key(x))){all.push(x);have.add(key(x));up(x,true);n++}}
+    persist();flush();render();$("tnote").textContent="匯入 "+n+" 筆新資料"+(rows.length>n?"，略過 "+(rows.length-n)+" 筆重複的。":"。")}
+  catch{$("tnote").textContent="這個檔案讀不出來，請確認是記帳本匯出的 CSV。"}});
+
+$("sSave").addEventListener("click",async()=>{const url=$("sUrl").value.trim(),secret=$("sKey").value.trim();
+  if(!url){sync={};try{localStorage.removeItem(K.sy)}catch{}$("snote").textContent="已關閉同步。";syncLine();banner();return}
+  if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)){$("snote").textContent="網址應該是 https://script.google.com/macros/s/…/exec 這種格式。";return}
+  sync={url,secret};try{localStorage.setItem(K.sy,JSON.stringify(sync))}catch{}
+  $("snote").textContent="測試連線中…";
+  try{const r=await fetch(url+(url.includes("?")?"&":"?")+"action=ping&secret="+encodeURIComponent(secret));const j=await r.json();
+    if(j.ok){syncErr="";$("snote").textContent="連線成功！之後每一筆都會自動同步。"+(all.length?"手機上已經有 "+all.length+" 筆，可以按「上傳手機上全部資料」一起傳上去。":"");flush()}
+    else{syncErr=j.error||"err";$("snote").textContent=j.error==="bad_secret"?"密碼跟程式碼裡的 SECRET 不一樣。":"連線失敗。"}}
+  catch{$("snote").textContent="連不上，請確認網址正確、部署時「誰可以存取」選了「所有人」。"}syncLine()});
+$("sPush").addEventListener("click",()=>{if(!sync.url){$("snote").textContent="請先儲存同步設定。";return}all.forEach(r=>up(r,true));$("snote").textContent="已排入 "+all.length+" 筆，上傳中…";flush()});
+$("sPull").addEventListener("click",async()=>{if(!sync.url){$("snote").textContent="請先儲存同步設定。";return}$("snote").textContent="從試算表讀取中…";
+  try{const r=await fetch(sync.url+(sync.url.includes("?")?"&":"?")+"action=list&secret="+encodeURIComponent(sync.secret||""));const j=await r.json();
+    if(!j.ok){$("snote").textContent=j.error==="bad_secret"?"密碼不對。":"讀取失敗。";return}
+    const byId=new Map(all.map(x=>[x.id,x]));let add=0,upd=0;
+    for(const x of j.rows||[]){if(!x.id||!/^\d{4}-\d{2}-\d{2}$/.test(String(x.date))||!(Number(x.amount)>0))continue;
+      const rec={id:String(x.id),date:String(x.date),type:x.type==="in"?"in":"out",amount:Math.round(Number(x.amount)),cat:String(x.cat||"其他"),note:String(x.note||""),createdAt:String(x.createdAt||""),updatedAt:String(x.updatedAt||"")};
+      const cur=byId.get(rec.id);if(!cur){all.push(rec);byId.set(rec.id,rec);add++}else if(rec.updatedAt>(cur.updatedAt||"")){Object.assign(cur,rec);upd++}}
+    persist();render();$("snote").textContent="還原完成：新增 "+add+" 筆，更新 "+upd+" 筆。"}
+  catch{$("snote").textContent="連不上試算表。"}});
+addEventListener("online",flush);document.addEventListener("visibilitychange",()=>{if(!document.hidden)flush()});
+$("sUrl").value=sync.url||"";$("sKey").value=sync.secret||"";
+mlabel();$("dt").value=today();chips();$("bTot").value=budget.total;$("bEat").value=budget.eat;render();
+try{localStorage.setItem("ledger.probe","1");localStorage.removeItem("ledger.probe")}catch{canStore=false;banner()}
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+flush();
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+}
+</script>
+</body>
+</html>
