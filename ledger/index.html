@@ -96,6 +96,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
     </div>
   </div>
   <p class="status" id="st"></p>
+  <p class="note" id="sync" style="margin:-4px 0 12px"></p>
   <div class="grid">
     <form id="f" autocomplete="off">
       <div class="seg" role="group" aria-label="收支">
@@ -126,8 +127,21 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
       <ul class="cats" id="cats"></ul>
       <div class="list"><h2>本月明細</h2><div id="list"></div></div>
       <details id="bk">
-        <summary>匯出、備份與預算</summary>
-        <p class="hint">資料只存在這支手機裡，不會上傳到任何地方。每月月初按「匯出全部」，把 CSV 檔傳給 Claude 分析；這個檔也是你的備份，換手機時用「匯入 CSV」還原。</p>
+        <summary>雲端同步、匯出與預算</summary>
+        <h2 style="margin-top:8px">Google 試算表同步</h2>
+        <p class="hint">設定好之後，每記一筆都會自動寫進你的 Google 試算表。沒設定的話，資料只存在這支手機裡。</p>
+        <div class="set">
+          <label>Apps Script 網址<input type="text" id="sUrl" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" autocapitalize="off" spellcheck="false"></label>
+          <label>同步密碼<input type="text" id="sKey" placeholder="跟程式碼裡的 SECRET 一樣" autocapitalize="off" spellcheck="false"></label>
+        </div>
+        <div class="tools">
+          <button class="go" type="button" id="sSave" style="padding:0 18px">儲存並測試</button>
+          <button class="ghost" type="button" id="sPush">上傳手機上全部資料</button>
+          <button class="ghost" type="button" id="sPull">從試算表還原</button>
+        </div>
+        <p class="note" id="snote"></p>
+        <h2 style="margin-top:20px">匯出 CSV</h2>
+        <p class="hint">也可以手動匯出 CSV 傳給 Claude，或用「匯入 CSV」還原。</p>
         <div class="tools">
           <button class="go" type="button" id="exp" style="padding:0 18px">匯出全部 CSV</button>
           <button class="ghost" type="button" id="copy">複製本月 CSV</button>
@@ -148,7 +162,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
 {
 const OUT=["外食","伙食","房租","水電瓦斯","電話網路","交通","日用品","娛樂訂閱","孝親費","保險","醫療","醫美","健身","頭髮","衣物","家電3C","旅行","紅包禮金","其他"];
 const IN=["薪水","獎金","副業","股息利息","其他收入"];
-const K={tx:"ledger.tx",b:"ledger.budget",ex:"ledger.lastExport"};
+const K={tx:"ledger.tx",b:"ledger.budget",ex:"ledger.lastExport",sy:"ledger.sync",q:"ledger.queue"};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=n=>"NT$"+Math.round(n).toLocaleString("en-US");
@@ -158,6 +172,17 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch{return d}};
 let all=load(K.tx,[]),budget=Object.assign({total:45000,eat:6000},load(K.b,{})),month=today().slice(0,7),type="out",cat="外食",editing=null,lastDel=null,tmr=null,canStore=true;
 if(!Array.isArray(all))all=[];
+let sync=load(K.sy,{}),queue=load(K.q,[]),busy=false,syncErr="";if(!Array.isArray(queue))queue=[];
+function saveQ(){try{localStorage.setItem(K.q,JSON.stringify(queue))}catch{}}
+function enq(op,noFlush){const id=op.op==="delete"?op.id:op.row.id;queue=queue.filter(o=>(o.op==="delete"?o.id:o.row.id)!==id);queue.push(op);saveQ();if(!noFlush)flush()}
+const up=(r,nf)=>enq({op:"upsert",row:{id:r.id,date:r.date,type:r.type,amount:r.amount,cat:r.cat,note:r.note||"",createdAt:r.createdAt||"",updatedAt:r.updatedAt||""}},nf);
+function syncLine(){const el=$("sync");if(!sync.url){el.textContent="";return}
+  el.className="note"+(syncErr?" over-t":"");
+  el.textContent=syncErr==="bad_secret"?"同步密碼不對，請到下方「雲端同步」檢查。":queue.length?queue.length+" 筆等待同步"+(navigator.onLine?(syncErr?"（連不上試算表，稍後會再試）":"…"):"（目前沒有網路）"):"✓ 已同步到 Google 試算表"}
+async function flush(){syncLine();if(busy||!sync.url||!queue.length||!navigator.onLine)return;busy=true;const batch=queue.slice(0,200);let ok=false;
+  try{const r=await fetch(sync.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({secret:sync.secret||"",ops:batch})});const j=await r.json();
+    if(j&&j.ok){ok=true;syncErr="";queue=queue.filter(o=>!batch.includes(o));saveQ()}else syncErr=(j&&j.error)||"err"}catch{syncErr="net"}
+  busy=false;syncLine();banner();if(ok&&queue.length)flush()}
 function persist(){try{localStorage.setItem(K.tx,JSON.stringify(all));return true}catch{canStore=false;banner();return false}}
 
 function chips(){const list=type==="out"?OUT:IN;if(!list.includes(cat))cat=list[0];
@@ -170,6 +195,7 @@ function shift(k){let[y,m]=month.split("-").map(Number);m+=k;if(m<1){m=12;y--}if
 function banner(){const st=$("st");
   if(!canStore){st.textContent="這個瀏覽器不能存資料（可能是私密瀏覽模式），記的帳不會留下。";return}
   const last=load(K.ex,null);const days=last?Math.floor((Date.now()-new Date(last).getTime())/864e5):null;
+  if(sync.url&&!queue.length&&!syncErr){st.textContent="";return}
   if(all.length>=5&&(days===null||days>=7)){st.innerHTML=(days===null?"還沒備份過。":"已經 "+days+" 天沒備份。")+"資料只在這支手機裡，建議匯出一次。<button type='button' id='goBk'>去匯出</button>";
     $("goBk").onclick=()=>{$("bk").open=true;$("bk").scrollIntoView({block:"start"})}}
   else st.textContent=""}
@@ -208,13 +234,13 @@ function toast(msg,canUndo){$("tmsg").textContent=msg;$("undo").hidden=!canUndo;
 $("f").addEventListener("submit",e=>{e.preventDefault();
   const amount=Math.round(Number($("amt").value)),date=$("dt").value;if(!(amount>0)||!date)return;
   const now=new Date().toISOString(),note=$("nt").value.trim().slice(0,80);
-  if(editing)Object.assign(editing,{type,amount,cat,note,date,updatedAt:now});
-  else all.push({id:uid(),type,amount,cat,note,date,createdAt:now,updatedAt:now});
-  if(!persist())return;
+  let rec;if(editing){rec=editing;Object.assign(rec,{type,amount,cat,note,date,updatedAt:now})}
+  else{rec={id:uid(),type,amount,cat,note,date,createdAt:now,updatedAt:now};all.push(rec)}
+  if(!persist())return;up(rec);
   toast(editing?"已更新":(type==="in"?"已記收入 ":"已記支出 ")+fmt(amount),false);
   resetForm();$("dt").value=date;if(date.slice(0,7)!==month){month=date.slice(0,7);mlabel()}render()});
-$("del").addEventListener("click",()=>{if(!editing)return;const r=editing;all=all.filter(x=>x!==r);persist();lastDel=r;resetForm();render();toast("已刪除 "+r.cat+" "+fmt(r.amount),true)});
-$("undo").addEventListener("click",()=>{if(!lastDel)return;all.push(lastDel);lastDel=null;persist();render();$("toast").classList.remove("on")});
+$("del").addEventListener("click",()=>{if(!editing)return;const r=editing;all=all.filter(x=>x!==r);persist();enq({op:"delete",id:r.id});lastDel=r;resetForm();render();toast("已刪除 "+r.cat+" "+fmt(r.amount),true)});
+$("undo").addEventListener("click",()=>{if(!lastDel)return;all.push(lastDel);persist();up(lastDel);lastDel=null;render();$("toast").classList.remove("on")});
 $("cancel").addEventListener("click",resetForm);
 $("tOut").addEventListener("click",()=>setType("out"));$("tIn").addEventListener("click",()=>setType("in"));
 $("chips").addEventListener("click",e=>{const b=e.target.closest("button[data-c]");if(b){cat=b.dataset.c;chips()}});
@@ -243,13 +269,35 @@ $("imp").addEventListener("change",async e=>{const fl=e.target.files[0];e.target
   try{const rows=parseCSV(await fl.text()).filter(r=>r.length>=4&&/^\d{4}-\d{2}-\d{2}$/.test(r[0].trim()));
     const key=r=>[r.date,r.type,r.amount,r.cat,r.note||""].join("|"),have=new Set(all.map(key));let n=0;const now=new Date().toISOString();
     for(const r of rows){const x={id:uid(),date:r[0].trim(),type:r[1].trim()==="收入"?"in":"out",amount:Math.round(Number(r[2]))||0,cat:(r[3]||"其他").trim(),note:(r[4]||"").trim(),createdAt:now,updatedAt:now};
-      if(x.amount>0&&!have.has(key(x))){all.push(x);have.add(key(x));n++}}
-    persist();render();$("tnote").textContent="匯入 "+n+" 筆新資料"+(rows.length>n?"，略過 "+(rows.length-n)+" 筆重複的。":"。")}
+      if(x.amount>0&&!have.has(key(x))){all.push(x);have.add(key(x));up(x,true);n++}}
+    persist();flush();render();$("tnote").textContent="匯入 "+n+" 筆新資料"+(rows.length>n?"，略過 "+(rows.length-n)+" 筆重複的。":"。")}
   catch{$("tnote").textContent="這個檔案讀不出來，請確認是記帳本匯出的 CSV。"}});
 
+$("sSave").addEventListener("click",async()=>{const url=$("sUrl").value.trim(),secret=$("sKey").value.trim();
+  if(!url){sync={};try{localStorage.removeItem(K.sy)}catch{}$("snote").textContent="已關閉同步。";syncLine();banner();return}
+  if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)){$("snote").textContent="網址應該是 https://script.google.com/macros/s/…/exec 這種格式。";return}
+  sync={url,secret};try{localStorage.setItem(K.sy,JSON.stringify(sync))}catch{}
+  $("snote").textContent="測試連線中…";
+  try{const r=await fetch(url+(url.includes("?")?"&":"?")+"action=ping&secret="+encodeURIComponent(secret));const j=await r.json();
+    if(j.ok){syncErr="";$("snote").textContent="連線成功！之後每一筆都會自動同步。"+(all.length?"手機上已經有 "+all.length+" 筆，可以按「上傳手機上全部資料」一起傳上去。":"");flush()}
+    else{syncErr=j.error||"err";$("snote").textContent=j.error==="bad_secret"?"密碼跟程式碼裡的 SECRET 不一樣。":"連線失敗。"}}
+  catch{$("snote").textContent="連不上，請確認網址正確、部署時「誰可以存取」選了「所有人」。"}syncLine()});
+$("sPush").addEventListener("click",()=>{if(!sync.url){$("snote").textContent="請先儲存同步設定。";return}all.forEach(r=>up(r,true));$("snote").textContent="已排入 "+all.length+" 筆，上傳中…";flush()});
+$("sPull").addEventListener("click",async()=>{if(!sync.url){$("snote").textContent="請先儲存同步設定。";return}$("snote").textContent="從試算表讀取中…";
+  try{const r=await fetch(sync.url+(sync.url.includes("?")?"&":"?")+"action=list&secret="+encodeURIComponent(sync.secret||""));const j=await r.json();
+    if(!j.ok){$("snote").textContent=j.error==="bad_secret"?"密碼不對。":"讀取失敗。";return}
+    const byId=new Map(all.map(x=>[x.id,x]));let add=0,upd=0;
+    for(const x of j.rows||[]){if(!x.id||!/^\d{4}-\d{2}-\d{2}$/.test(String(x.date))||!(Number(x.amount)>0))continue;
+      const rec={id:String(x.id),date:String(x.date),type:x.type==="in"?"in":"out",amount:Math.round(Number(x.amount)),cat:String(x.cat||"其他"),note:String(x.note||""),createdAt:String(x.createdAt||""),updatedAt:String(x.updatedAt||"")};
+      const cur=byId.get(rec.id);if(!cur){all.push(rec);byId.set(rec.id,rec);add++}else if(rec.updatedAt>(cur.updatedAt||"")){Object.assign(cur,rec);upd++}}
+    persist();render();$("snote").textContent="還原完成：新增 "+add+" 筆，更新 "+upd+" 筆。"}
+  catch{$("snote").textContent="連不上試算表。"}});
+addEventListener("online",flush);document.addEventListener("visibilitychange",()=>{if(!document.hidden)flush()});
+$("sUrl").value=sync.url||"";$("sKey").value=sync.secret||"";
 mlabel();$("dt").value=today();chips();$("bTot").value=budget.total;$("bEat").value=budget.eat;render();
 try{localStorage.setItem("ledger.probe","1");localStorage.removeItem("ledger.probe")}catch{canStore=false;banner()}
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+flush();
 if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 }
 </script>
